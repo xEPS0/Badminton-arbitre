@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BAD-PRO - Scoring & Bilan PDF</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        body { touch-action: manipulation; }
+        .hidden { display: none; }
+        .score-btn { transition: all 0.1s active; }
+        .score-btn:active { transform: scale(0.95); }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+
+    <!-- INTERFACE 1 : SETUP -->
+    <div id="setupScreen" class="max-w-md mx-auto p-6 pt-8">
+        <div class="text-center mb-8">
+            <h1 class="text-5xl font-black text-blue-400 uppercase tracking-tighter italic">BAD-PRO</h1>
+            <p class="text-slate-500 text-[10px] uppercase tracking-widest mt-2">Scoring Différencié EPS</p>
+        </div>
+        
+        <div class="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-2xl space-y-6">
+            <div class="space-y-3">
+                <label class="text-[10px] font-bold text-slate-500 uppercase ml-2">Joueurs de la poule</label>
+                <input type="text" id="p1" placeholder="Joueur 1" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl outline-none focus:border-blue-500">
+                <input type="text" id="p2" placeholder="Joueur 2" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl outline-none focus:border-blue-500">
+                <input type="text" id="p3" placeholder="Joueur 3" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl outline-none focus:border-blue-500">
+                <input type="text" id="p4" placeholder="Joueur 4" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl outline-none focus:border-blue-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 pt-4 border-t border-slate-700">
+                <div class="space-y-2">
+                    <label class="text-[10px] font-bold text-emerald-400 uppercase">Points "EN ZONE"</label>
+                    <input type="number" id="valZone" value="2" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-center font-bold text-xl">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase">Points "HORS ZONE"</label>
+                    <input type="number" id="valHorsZone" value="1" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-center font-bold text-xl">
+                </div>
+            </div>
+
+            <button onclick="startTournament()" class="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-xl shadow-lg uppercase text-sm tracking-widest transition-all">Démarrer la Poule</button>
+        </div>
+    </div>
+
+    <!-- INTERFACE 2 : ORDRE DES MATCHS -->
+    <div id="tournamentScreen" class="hidden max-w-2xl mx-auto p-6">
+        <div class="flex justify-between items-center mb-8">
+            <h2 class="text-2xl font-black text-white uppercase italic">Ordre des Matchs</h2>
+            <button onclick="backToSetup()" class="text-[10px] text-slate-500 underline uppercase">Réinitialiser</button>
+        </div>
+        <div id="matchList" class="grid gap-4 mb-8"></div>
+        <div id="rankingSection" class="bg-slate-800/50 rounded-2xl p-4 border border-slate-700 hidden">
+            <h3 class="text-xs font-black text-slate-400 uppercase mb-4 tracking-widest text-center">Classement Provisoire</h3>
+            <div id="rankingList" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- INTERFACE 3 : SCORING -->
+    <div id="matchInterface" class="hidden min-h-screen flex flex-col bg-slate-950">
+        <header class="p-3 border-b border-slate-800 flex justify-between items-center bg-slate-900 sticky top-0 z-50">
+            <div class="flex items-center gap-3 overflow-hidden">
+                <button onclick="closeScoring()" class="p-2 bg-slate-800 rounded-lg text-slate-400 flex-shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                </button>
+                <div class="truncate">
+                    <div id="timerDisplay" class="text-xl font-mono font-bold text-emerald-400 leading-none">00:00</div>
+                    <div id="rolesInfo" class="text-[8px] text-blue-400 uppercase font-bold mt-1 truncate"></div>
+                </div>
+            </div>
+            <div class="flex gap-2 flex-shrink-0">
+                <button onclick="toggleTimer()" id="timerBtn" class="bg-emerald-600 px-3 py-2 rounded-lg font-bold text-[10px] uppercase shadow-lg min-w-[80px]">Démarrer</button>
+                <button onclick="generatePDF()" class="bg-slate-700 px-3 py-2 rounded-lg font-bold text-[10px] uppercase shadow-lg border border-slate-600 flex items-center gap-1">
+                    <span>BILAN PDF</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-grow flex flex-col p-4 gap-4 overflow-y-auto">
+            <!-- Aide Arbitrage (Toss) -->
+            <div class="flex flex-col gap-2">
+                <button id="tossBtn" onclick="runToss()" class="py-3 bg-slate-900 border border-amber-500/30 text-amber-500 text-[10px] font-black uppercase rounded-xl shadow-lg active:scale-95 transition-all">
+                    🎲 Tirage au sort
+                </button>
+                <div id="tossResult" class="hidden text-center py-2 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+                    <span class="text-[10px] font-black text-amber-500 uppercase tracking-widest">Engagement pour : </span>
+                    <span id="tossWinnerName" class="text-sm font-black text-white uppercase italic ml-1"></span>
+                </div>
+                <button onclick="showGeneralServiceSide()" class="py-2 bg-slate-900 border border-blue-500/20 text-blue-400 text-[9px] font-black uppercase rounded-xl">Côté de service ?</button>
+            </div>
+
+            <!-- Aide Règles -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <button onclick="showRuleInfo('net')" class="py-2 bg-slate-900 border border-slate-800 rounded-xl text-[9px] font-bold uppercase text-slate-400 active:bg-slate-800">Toucher filet</button>
+                <button onclick="showRuleInfo('back')" class="py-2 bg-slate-900 border border-slate-800 rounded-xl text-[9px] font-bold uppercase text-slate-400 active:bg-slate-800">Couloir fond</button>
+                <button onclick="showRuleInfo('side')" class="py-2 bg-slate-900 border border-slate-800 rounded-xl text-[9px] font-bold uppercase text-slate-400 active:bg-slate-800">Couloirs Lat.</button>
+                <button onclick="showRuleInfo('opponent-camp')" class="py-2 bg-slate-900 border border-slate-800 rounded-xl text-[9px] font-bold uppercase text-slate-400 active:bg-slate-800">Raquette adverse</button>
+                <button onclick="showRuleInfo('foot-line')" class="py-2 bg-slate-900 border border-slate-800 rounded-xl text-[9px] font-bold uppercase text-slate-400 active:bg-slate-800">Pied ligne service</button>
+                <button onclick="showRuleInfo('miss-service')" class="py-2 bg-slate-900 border border-slate-800 rounded-xl text-[9px] font-bold uppercase text-slate-400 active:bg-slate-800">Loupé service</button>
+            </div>
+
+            <!-- ZONE DE SCORE -->
+            <div class="flex-grow grid grid-cols-2 gap-4 items-stretch">
+                <div id="containerA" class="flex flex-col bg-slate-900 rounded-3xl border-2 border-slate-800 shadow-2xl transition-all">
+                    <div id="scoreNameA" class="p-3 text-center font-black uppercase italic text-blue-400 border-b border-slate-800 truncate text-[10px]">JOUEUR A</div>
+                    <div id="scoreValA" class="py-4 text-center text-6xl font-black font-mono">0</div>
+                    <div class="p-2 space-y-2 mt-auto">
+                        <button onclick="updateScore('A', 'zone')" class="w-full py-6 bg-emerald-600 rounded-2xl text-white font-black flex flex-col items-center active:scale-95 transition-transform shadow-lg">
+                            <span class="text-xs uppercase opacity-80">Zone</span>
+                            <span class="text-xl" id="btnLabelZoneA">+2</span>
+                        </button>
+                        <button onclick="updateScore('A', 'hors')" class="w-full py-4 bg-slate-800 rounded-xl text-slate-300 font-black flex flex-col items-center active:scale-95 transition-transform shadow-md">
+                            <span class="text-[9px] uppercase opacity-70">Hors Zone</span>
+                            <span class="text-lg" id="btnLabelHorsA">+1</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="containerB" class="flex flex-col bg-slate-900 rounded-3xl border-2 border-slate-800 shadow-2xl transition-all">
+                    <div id="scoreNameB" class="p-3 text-center font-black uppercase italic text-red-500 border-b border-slate-800 truncate text-[10px]">JOUEUR B</div>
+                    <div id="scoreValB" class="py-4 text-center text-6xl font-black font-mono">0</div>
+                    <div class="p-2 space-y-2 mt-auto">
+                        <button onclick="updateScore('B', 'zone')" class="w-full py-6 bg-emerald-600 rounded-2xl text-white font-black flex flex-col items-center active:scale-95 transition-transform shadow-lg">
+                            <span class="text-xs uppercase opacity-80">Zone</span>
+                            <span class="text-xl" id="btnLabelZoneB">+2</span>
+                        </button>
+                        <button onclick="updateScore('B', 'hors')" class="w-full py-4 bg-slate-800 rounded-xl text-slate-300 font-black flex flex-col items-center active:scale-95 transition-transform shadow-md">
+                            <span class="text-[9px] uppercase opacity-70">Hors Zone</span>
+                            <span class="text-lg" id="btnLabelHorsB">+1</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions Bas -->
+            <div class="flex gap-2">
+                <button onclick="undoLastPoint()" id="undoBtn" class="p-4 bg-slate-800 text-slate-400 rounded-2xl disabled:opacity-30 active:scale-90 transition-all">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path></svg>
+                </button>
+                <button onclick="validateMatch()" class="flex-grow py-5 bg-blue-600 text-white font-black rounded-2xl uppercase text-sm tracking-widest shadow-xl active:scale-95 transition-all">
+                    Valider Match
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="serviceOverlay" class="fixed inset-0 bg-slate-950/90 z-[100] flex flex-col items-center justify-center hidden opacity-0 transition-opacity duration-300 pointer-events-none">
+        <div id="overlayContent" class="text-center p-10 rounded-[3rem] border-4 bg-slate-900 shadow-2xl">
+            <span id="serverName" class="block text-2xl font-black uppercase text-white mb-2"></span>
+            <span class="block text-[10px] font-bold text-slate-500 mb-8 uppercase tracking-widest">Sert à</span>
+            <span id="serverSide" class="block text-7xl font-black italic text-white mb-6">DROITE</span>
+            <div id="serverReason" class="text-xs font-black text-slate-400 px-6 py-2 bg-slate-800 rounded-full border border-slate-700">Score Pair</div>
+        </div>
+    </div>
+
+    <div id="ruleModal" class="fixed inset-0 bg-slate-950/95 z-[110] flex items-center justify-center hidden p-6">
+        <div class="bg-slate-900 border border-slate-700 w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl">
+            <div class="p-4 text-center border-b border-slate-800 bg-slate-800/50">
+                <h4 id="ruleTitle" class="text-sm font-black uppercase text-amber-400 italic">AIDE AU JUGEMENT</h4>
+            </div>
+            <div class="p-8 text-center">
+                <p id="ruleText" class="text-slate-200 text-sm mb-8 leading-relaxed"></p>
+                <div id="ruleActionZone" class="hidden space-y-3">
+                    <p class="text-[10px] font-black text-slate-500 uppercase mb-2">Attribuer point (Hors Zone) à :</p>
+                    <div class="flex gap-2">
+                        <button id="pointToA" class="flex-1 py-4 bg-blue-600 rounded-xl font-black text-[10px] uppercase shadow-md active:scale-95 transition-all"></button>
+                        <button id="pointToB" class="flex-1 py-4 bg-red-600 rounded-xl font-black text-[10px] uppercase shadow-md active:scale-95 transition-all"></button>
+                    </div>
+                </div>
+                <button onclick="closeRuleModal()" class="w-full mt-4 py-3 bg-slate-800 text-slate-400 font-bold text-xs uppercase rounded-xl active:scale-95 transition-all">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tournament = { 
+            players: [], 
+            matches: [], 
+            currentMatchIndex: null,
+            pointsZone: 2,
+            pointsHorsZone: 1
+        };
+
+        const ruleLabels = {
+            'net': 'Toucher filet',
+            'back': 'Couloir fond',
+            'side': 'Couloirs Lat.',
+            'opponent-camp': 'Invasion terrain',
+            'foot-line': 'Pied ligne service',
+            'miss-service': 'Loupé service',
+            'service-check': 'Vérification côté service'
+        };
+
+        let activeScore = { A: 0, B: 0 };
+        let detailStats = {
+            A: { zone: 0, hors: 0 },
+            B: { zone: 0, hors: 0 },
+            rules: { 'net': 0, 'back': 0, 'side': 0, 'opponent-camp': 0, 'foot-line': 0, 'miss-service': 0 },
+            serviceChecks: 0
+        };
+
+        let scoreHistory = [];
+        let timerInterval = null;
+        let activeTimer = 0;
+        let lastPointWinner = null;
+        let tossWinnerSide = null;
+
+        function startTournament() {
+            const pInputs = [document.getElementById('p1'), document.getElementById('p2'), document.getElementById('p3'), document.getElementById('p4')];
+            tournament.players = pInputs.map((input, i) => input.value || `Joueur ${i+1}`);
+            tournament.pointsZone = parseInt(document.getElementById('valZone').value) || 2;
+            tournament.pointsHorsZone = parseInt(document.getElementById('valHorsZone').value) || 1;
+
+            const schedule = [
+                {a: 0, b: 1, j: 2, o: 3}, {a: 2, b: 3, j: 0, o: 1},
+                {a: 0, b: 2, j: 1, o: 3}, {a: 1, b: 3, j: 2, o: 0},
+                {a: 0, b: 3, j: 1, o: 2}, {a: 1, b: 2, j: 3, o: 0}
+            ];
+            tournament.matches = schedule.map((s, idx) => ({
+                id: idx, p1: tournament.players[s.a], p2: tournament.players[s.b],
+                judge: tournament.players[s.j], observer: tournament.players[s.o],
+                score1: 0, score2: 0, timer: 0, status: 'pending',
+                details: null
+            }));
+            
+            document.getElementById('btnLabelZoneA').innerText = `+${tournament.pointsZone}`;
+            document.getElementById('btnLabelZoneB').innerText = `+${tournament.pointsZone}`;
+            document.getElementById('btnLabelHorsA').innerText = `+${tournament.pointsHorsZone}`;
+            document.getElementById('btnLabelHorsB').innerText = `+${tournament.pointsHorsZone}`;
+
+            renderMatchList();
+            showScreen('tournamentScreen');
+        }
+
+        function renderMatchList() {
+            const container = document.getElementById('matchList');
+            container.innerHTML = tournament.matches.map((m, idx) => `
+                <div class="relative bg-slate-800 p-4 pt-6 rounded-2xl border ${m.status === 'finished' ? 'border-emerald-500/40' : 'border-slate-700'} flex flex-col gap-3">
+                    <div class="absolute top-2 left-3 text-[8px] font-black text-slate-500 bg-slate-900 px-2 py-0.5 rounded-full border border-slate-700 uppercase tracking-widest">
+                        Match ${idx + 1}
+                    </div>
+                    
+                    <div class="flex items-center justify-between">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-4">
+                                <div class="flex-1 text-right font-black uppercase italic ${m.status === 'finished' && m.score1 > m.score2 ? 'text-blue-400' : 'text-slate-400'} text-xs">
+                                    ${m.p1} <span class="ml-2 text-xl font-mono text-white">${m.status === 'finished' ? m.score1 : ''}</span>
+                                </div>
+                                <div class="text-[10px] text-slate-600 font-bold italic">VS</div>
+                                <div class="flex-1 text-left font-black uppercase italic ${m.status === 'finished' && m.score2 > m.score1 ? 'text-red-500' : 'text-slate-400'} text-xs">
+                                    <span class="mr-2 text-xl font-mono text-white">${m.status === 'finished' ? m.score2 : ''}</span> ${m.p2}
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="openScoring(${idx})" class="ml-4 px-4 py-2 ${m.status === 'finished' ? 'bg-slate-700' : 'bg-blue-600'} text-[10px] font-black rounded-lg uppercase shadow-md active:scale-95 transition-all">
+                            ${m.status === 'finished' ? 'Voir' : 'Démarrer'}
+                        </button>
+                    </div>
+                    <div class="flex justify-center gap-4 border-t border-slate-700/50 pt-2">
+                        <div class="flex items-center gap-1">
+                            <span class="text-[8px] font-bold text-slate-400 uppercase tracking-tighter">Arbitre :</span>
+                            <span class="text-[9px] font-black text-white/90 uppercase italic">${m.judge}</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-[8px] font-bold text-slate-400 uppercase tracking-tighter">Obs :</span>
+                            <span class="text-[9px] font-black text-white/90 uppercase italic">${m.observer}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            updateRanking();
+        }
+
+        function openScoring(index) {
+            tournament.currentMatchIndex = index;
+            const m = tournament.matches[index];
+            activeScore = { A: m.score1, B: m.score2 };
+            activeTimer = m.timer || 0;
+            scoreHistory = []; 
+            lastPointWinner = null; 
+            tossWinnerSide = null;
+
+            if (m.details) {
+                detailStats = JSON.parse(JSON.stringify(m.details));
+            } else {
+                detailStats = {
+                    A: { zone: 0, hors: 0 },
+                    B: { zone: 0, hors: 0 },
+                    rules: { 'net': 0, 'back': 0, 'side': 0, 'opponent-camp': 0, 'foot-line': 0, 'miss-service': 0 },
+                    serviceChecks: 0
+                };
+            }
+
+            document.getElementById('tossBtn').innerText = "🎲 Tirage au sort";
+            document.getElementById('tossResult').classList.add('hidden');
+            document.getElementById('scoreNameA').innerText = m.p1;
+            document.getElementById('scoreNameB').innerText = m.p2;
+            document.getElementById('rolesInfo').innerText = `${m.p1} vs ${m.p2} | Arbitre: ${m.judge}`;
+            
+            updateTimerDisplay(); 
+            updateTimerButtonLabel();
+            refreshScoreUI(); 
+            showScreen('matchInterface');
+        }
+
+        function toggleTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval); 
+                timerInterval = null;
+            } else {
+                timerInterval = setInterval(() => { activeTimer++; updateTimerDisplay(); }, 1000);
+            }
+            updateTimerButtonLabel();
+        }
+
+        function updateTimerButtonLabel() {
+            const btn = document.getElementById('timerBtn');
+            if (timerInterval) {
+                btn.innerText = "Pause";
+                btn.className = "bg-red-600 px-3 py-2 rounded-lg font-bold text-[10px] uppercase shadow-lg animate-pulse min-w-[80px]";
+            } else {
+                btn.innerText = (activeTimer === 0) ? "Démarrer" : "Reprendre";
+                btn.className = "bg-emerald-600 px-3 py-2 rounded-lg font-bold text-[10px] uppercase shadow-lg min-w-[80px]";
+            }
+        }
+
+        function updateTimerDisplay() {
+            const m = Math.floor(activeTimer / 60).toString().padStart(2, '0');
+            const s = (activeTimer % 60).toString().padStart(2, '0');
+            document.getElementById('timerDisplay').innerText = `${m}:${s}`;
+        }
+
+        function runToss() {
+            const m = tournament.matches[tournament.currentMatchIndex];
+            const isA = Math.random() < 0.5;
+            tossWinnerSide = isA ? 'A' : 'B';
+            lastPointWinner = tossWinnerSide;
+            document.getElementById('tossResult').classList.remove('hidden');
+            document.getElementById('tossWinnerName').innerText = isA ? m.p1 : m.p2;
+            refreshScoreUI();
+        }
+
+        function updateScore(player, type) {
+            scoreHistory.push({
+                A: activeScore.A, 
+                B: activeScore.B, 
+                lastWinner: lastPointWinner,
+                stats: JSON.stringify(detailStats)
+            });
+            activeScore[player] += (type === 'zone' ? tournament.pointsZone : tournament.pointsHorsZone);
+            detailStats[player][type]++;
+            lastPointWinner = player;
+            refreshScoreUI();
+        }
+
+        function refreshScoreUI() {
+            document.getElementById('scoreValA').innerText = activeScore.A;
+            document.getElementById('scoreValB').innerText = activeScore.B;
+            document.getElementById('undoBtn').disabled = scoreHistory.length === 0;
+            const server = lastPointWinner || tossWinnerSide;
+            document.getElementById('containerA').style.borderColor = (server === 'A') ? '#3b82f6' : '#1e293b';
+            document.getElementById('containerB').style.borderColor = (server === 'B') ? '#ef4444' : '#1e293b';
+        }
+
+        function undoLastPoint() {
+            if (scoreHistory.length > 0) {
+                const prev = scoreHistory.pop();
+                activeScore.A = prev.A;
+                activeScore.B = prev.B;
+                lastPointWinner = prev.lastWinner;
+                detailStats = JSON.parse(prev.stats);
+                refreshScoreUI();
+            }
+        }
+
+        function showRuleInfo(type) {
+            const modal = document.getElementById('ruleModal');
+            detailStats.rules[type]++;
+            const m = tournament.matches[tournament.currentMatchIndex];
+            document.getElementById('ruleActionZone').classList.add('hidden');
+            
+            const content = {
+                'net': ["Toucher filet", "C'est une <span class='text-red-500 font-black'>FAUTE</span> si le joueur touche le filet avec sa raquette ou son corps <span class='text-amber-400 font-bold'>PENDANT L'ÉCHANGE</span>.<br><br>S'il le touche <span class='text-emerald-400 font-bold'>HORS ÉCHANGE</span> (après que le volant a touché le sol), il n'y a <span class='text-emerald-400 font-black'>PAS FAUTE</span>."],
+                'back': ["Couloir fond", "Le couloir du fond est <span class='text-emerald-400 font-bold'>BON</span> s'il tombe sur la ligne ou à l'intérieur. C'est le cas en Simple comme en Double."],
+                'side': ["Couloirs Latéraux", "En <span class='text-amber-400 font-bold'>SIMPLE</span>, les couloirs latéraux sont <span class='text-red-500 font-black'>FAUTE</span>."],
+                'opponent-camp': ["Raquette adverse", "C'est une <span class='text-red-500 font-black'>FAUTE</span> si la raquette passe le filet <span class='text-red-500 font-bold'>AVANT</span> l'impact avec le volant (Invasion).<br><br>Si le contact a lieu de mon côté et que la raquette passe de l'autre côté <span class='text-emerald-400 font-bold'>APRÈS</span> l'impact (geste fini), il n'y a <span class='text-emerald-400 font-black'>PAS FAUTE</span>."],
+                'foot-line': ["Pied ligne service", "Au service, mordre la ligne de service court est une <span class='text-red-500 font-black'>FAUTE</span>."],
+                'miss-service': ["Loupé service", "Manquer totalement le volant lors d'une tentative de service est une <span class='text-red-500 font-black'>FAUTE</span>."]
+            };
+
+            document.getElementById('ruleTitle').innerText = content[type][0];
+            document.getElementById('ruleText').innerHTML = content[type][1];
+            
+            if (['net', 'opponent-camp', 'foot-line', 'miss-service'].includes(type)) {
+                document.getElementById('ruleActionZone').classList.remove('hidden');
+                document.getElementById('pointToA').innerText = m.p1;
+                document.getElementById('pointToB').innerText = m.p2;
+                document.getElementById('pointToA').onclick = () => { updateScore('A', 'hors'); closeRuleModal(); };
+                document.getElementById('pointToB').onclick = () => { updateScore('B', 'hors'); closeRuleModal(); };
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function validateMatch() {
+            const idx = tournament.currentMatchIndex;
+            tournament.matches[idx].score1 = activeScore.A;
+            tournament.matches[idx].score2 = activeScore.B;
+            tournament.matches[idx].timer = activeTimer;
+            tournament.matches[idx].status = 'finished';
+            tournament.matches[idx].details = JSON.parse(JSON.stringify(detailStats));
+            closeScoring();
+        }
+
+        function generatePDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const m = tournament.matches[tournament.currentMatchIndex];
+            const timeStr = document.getElementById('timerDisplay').innerText;
+
+            doc.setFillColor(30, 41, 59);
+            doc.rect(0, 0, 210, 40, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(20); doc.setFont("helvetica", "bold");
+            doc.text("BAD-PRO : BILAN DE MATCH", 105, 25, { align: "center" });
+            doc.setFontSize(10); doc.text(`Match n°${m.id + 1} | Durée : ${timeStr}`, 105, 33, { align: "center" });
+
+            doc.setTextColor(60, 60, 60); doc.setFontSize(11);
+            doc.text(`Arbitre : ${m.judge}`, 20, 50);
+            doc.text(`Observateur : ${m.observer}`, 120, 50);
+
+            doc.autoTable({
+                startY: 60,
+                head: [['JOUEURS', 'SCORE', 'ZONE (+'+tournament.pointsZone+')', 'HORS ZONE (+'+tournament.pointsHorsZone+')']],
+                body: [
+                    [m.p1, activeScore.A, detailStats.A.zone, detailStats.A.hors],
+                    [m.p2, activeScore.B, detailStats.B.zone, detailStats.B.hors]
+                ],
+                theme: 'striped', headStyles: { fillColor: [59, 130, 246] }
+            });
+
+            doc.setFontSize(14); doc.text("STATISTIQUES D'ARBITRAGE", 20, doc.lastAutoTable.finalY + 15);
+            
+            const ruleData = Object.entries(detailStats.rules).map(([key, val]) => [ruleLabels[key], val]);
+            ruleData.push([ruleLabels['service-check'], detailStats.serviceChecks]);
+
+            doc.autoTable({
+                startY: doc.lastAutoTable.finalY + 20,
+                head: [['Action / Aide utilisée', 'Nombre d\'utilisations']],
+                body: ruleData,
+                theme: 'grid', headStyles: { fillColor: [245, 158, 11] }
+            });
+
+            doc.save(`Bilan_Match_${m.id + 1}_${m.p1}_vs_${m.p2}.pdf`);
+        }
+
+        function updateRanking() {
+            const stats = {};
+            tournament.players.forEach(p => stats[p] = { wins: 0, diff: 0 });
+            tournament.matches.forEach(m => {
+                if (m.status === 'finished') {
+                    if (m.score1 > m.score2) stats[m.p1].wins++; else if (m.score2 > m.score1) stats[m.p2].wins++;
+                    stats[m.p1].diff += (m.score1 - m.score2); stats[m.p2].diff += (m.score2 - m.score1);
+                }
+            });
+            const sorted = Object.entries(stats).sort((a, b) => b[1].wins - a[1].wins || b[1].diff - a[1].diff);
+            const list = document.getElementById('rankingList');
+            if (tournament.matches.some(m => m.status === 'finished')) {
+                document.getElementById('rankingSection').classList.remove('hidden');
+                list.innerHTML = sorted.map(([name, data], i) => `
+                    <div class="flex items-center justify-between p-3 bg-slate-900 rounded-xl border border-slate-700/50">
+                        <span class="text-xs font-bold uppercase italic text-slate-200">${i+1}. ${name}</span>
+                        <div class="flex gap-3 text-[9px] font-mono">
+                            <span class="text-blue-400 font-bold">${data.wins} V.</span>
+                            <span class="text-slate-500">${data.diff > 0 ? '+' : ''}${data.diff} D.</span>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function showScreen(id) {
+            ['setupScreen', 'tournamentScreen', 'matchInterface'].forEach(s => document.getElementById(s).classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeRuleModal() { document.getElementById('ruleModal').classList.add('hidden'); }
+        function backToSetup() { if(confirm("Réinitialiser toute la poule ?")) location.reload(); }
+        
+        function showGeneralServiceSide() {
+            const serverSide = lastPointWinner || tossWinnerSide;
+            if (!serverSide) return;
+            
+            detailStats.serviceChecks++;
+            
+            const m = tournament.matches[tournament.currentMatchIndex];
+            const name = serverSide === 'A' ? m.p1 : m.p2;
+            const score = activeScore[serverSide];
+            const isPair = score % 2 === 0;
+            const overlay = document.getElementById('serviceOverlay');
+            document.getElementById('serverName').innerText = name;
+            document.getElementById('serverSide').innerText = isPair ? "DROITE" : "GAUCHE";
+            document.getElementById('serverSide').style.color = (serverSide === 'A') ? '#3b82f6' : '#ef4444';
+            document.getElementById('serverReason').innerText = isPair ? `Score Pair (${score})` : `Score Impair (${score})`;
+            overlay.classList.remove('hidden');
+            setTimeout(() => overlay.classList.add('opacity-100'), 10);
+            setTimeout(() => { overlay.classList.remove('opacity-100'); setTimeout(() => overlay.classList.add('hidden'), 300); }, 2000);
+        }
+
+        function closeScoring() {
+            if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+            showScreen('tournamentScreen');
+            renderMatchList();
+        }
+    </script>
+</body>
+</html>
